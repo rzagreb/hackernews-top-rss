@@ -6,6 +6,10 @@ from datetime import datetime, timezone
 from src.models import FeedItem, FeedMetadata
 from src.utils import ensure_utc, format_rfc2822
 
+# Dublin Core, which feed readers use for the author of an item
+DC_NAMESPACE = "http://purl.org/dc/elements/1.1/"
+ET.register_namespace("dc", DC_NAMESPACE)
+
 
 def generate_rss2(meta: FeedMetadata, items: list[FeedItem]) -> str:
     """Build an RSS 2.0 feed as a UTF-8 XML string."""
@@ -40,6 +44,12 @@ def generate_rss2(meta: FeedMetadata, items: list[FeedItem]) -> str:
 
         if item.description:
             ET.SubElement(item_el, "description").text = item.description
+
+        if item.comments:
+            ET.SubElement(item_el, "comments").text = item.comments
+
+        if item.author:
+            ET.SubElement(item_el, f"{{{DC_NAMESPACE}}}creator").text = item.author
 
         if item.categories:
             for category in item.categories:

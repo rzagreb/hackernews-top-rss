@@ -24,6 +24,9 @@ class FeedItem:
     categories: Optional[List[str]] = None
     is_permalink: bool = True
     extra: Optional[dict] = None
+    author: Optional[str] = None
+    # URL of the discussion page
+    comments: Optional[str] = None
 
 
 @dataclass
@@ -53,10 +56,12 @@ class StoryData:
 
     description: Optional[str] = None
     top_comment: Optional[str] = None
+    top_comment_author: Optional[str] = None
+    comment_count: Optional[int] = None
 
     def url_domain(self) -> str:
         """Extract the domain from the story URL for display purposes."""
         from urllib.parse import urlparse
 
         parsed = urlparse(self.url)
-        return parsed.netloc or "news.ycombinator.com"
+        return parsed.netloc.removeprefix("www.") or "news.ycombinator.com"

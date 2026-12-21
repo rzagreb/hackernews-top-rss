@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import datetime
+import html
 import logging
 import re
 from typing import Literal, Optional
@@ -27,6 +28,33 @@ HEADERS = {
     "Sec-Fetch-Site": "cross-site",
     "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:144.0) Gecko/20100101 Firefox/144.0",
 }
+
+
+def story_description_html(story: StoryData) -> str:
+    """Render the HTML body of one feed item."""
+    header = [
+        f"{story.points or 0} points",
+        f'<a href="{html.escape(story.comments_url)}">{story.comment_count or 0} comments</a>',
+        f"by {html.escape(story.author or 'unknown')}",
+    ]
+    # A text story has no article, so its URL is the discussion
+    if story.url != story.comments_url:
+        header.insert(
+            0,
+            f'<a href="{html.escape(story.url)}">{html.escape(story.url_domain())}</a>',
+        )
+
+    parts = [f"<p>{' | '.join(header)}</p>"]
+    # HN text holds bare <p> separators, so a <p> wrapper would nest
+    if story.description:
+        parts.append(f"<div>{story.description}</div>")
+    if story.top_comment:
+        comment_author = html.escape(story.top_comment_author or "unknown")
+        parts.append(
+            f"<p>Top comment, by {comment_author}:</p>"
+            f"<blockquote>{story.top_comment}</blockquote>"
+        )
+    return "".join(parts)
 
 
 class RssItemsMaker:
@@ -95,7 +123,8 @@ class RssItemsMaker:
             stories_with_data.sort(key=lambda sd: sd[0].points or 0, reverse=True)
         elif sort_by == "published":
             stories_with_data.sort(
-                key=lambda sd: sd[0].published or datetime.datetime.fromtimestamp(0),
+                key=lambda sd: sd[0].published
+                or datetime.datetime.fromtimestamp(0, tz=datetime.timezone.utc),
                 reverse=True,
             )
 
@@ -118,28 +147,7 @@ class RssItemsMaker:
             # Enrich with description and top comment from the API.
             self._try_fetch_story_comment(story, story_data=story_data)
 
-            desc_parts: list[str] = []
-            desc_parts.append(
-                f'<p><strong>Source:</strong> <a href="{story.url}">{story.url_domain()}</a></p>'
-            )
-            if story.description:
-                desc_parts.append(f"<p>{story.description}</p>")
-            if story.top_comment:
-                desc_parts.append(
-                    f"""
-                    <hr/>
-                    <div><b>Top Comment:</b></div>
-                    <blockquote style="margin:1.5em 0; padding:1em 1.5em; border-left:4px solid; font-style:italic;">
-                    <p>{story.top_comment}</p>
-                    </blockquote>
-                    """
-                )
-            desc_parts.append(
-                f"<p><strong>Points:</strong> {story.points or 0} | <strong>Author:</strong> {story.author or 'unknown'}</p>"
-                f'<p><a href="{story.comments_url}">View All Comments</a></p>'
-            )
-
-            description = "".join(desc_parts)
+            description = story_description_html(story)
 
             # Prefer the explicit published datetime populated from the API.
             published: Optional[datetime.datetime] = story.published
@@ -156,11 +164,8 @@ class RssItemsMaker:
                     published=published,
                     guid=story.url,
                     categories=None,
-                    extra={
-                        "hn_points": story.points,
-                        "hn_author": story.author,
-                        "hn_order": story.order,
-                    },
+                    author=story.author,
+                    comments=story.comments_url,
                 )
             )
 
@@ -234,9 +239,12 @@ class RssItemsMaker:
 
         story.points = data.get("score")
         story.author = data.get("by")
+        story.comment_count = data.get("descendants")
         timestamp = data.get("time")
         if isinstance(timestamp, (int, float)):
-            story.published = datetime.datetime.fromtimestamp(timestamp)
+            story.published = datetime.datetime.fromtimestamp(
+                timestamp, tz=datetime.timezone.utc
+            )
         else:
             story.published = None
 
@@ -311,8 +319,13 @@ class RssItemsMaker:
         if not comment_data:
             return None
 
+        # A dead comment keeps its text in the API
+        if comment_data.get("deleted") or comment_data.get("dead"):
+            return None
+
         comment_text = comment_data.get("text")
         if isinstance(comment_text, str):
             story.top_comment = comment_text
+            story.top_comment_author = comment_data.get("by")
 
         return story.top_comment

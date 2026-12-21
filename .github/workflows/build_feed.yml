@@ -5,7 +5,7 @@ on:
     branches: ["main", "master"]
   pull_request:
   schedule:
-    - cron: "0 0,5,10,15,20 * * *" # Every 5 hours
+    - cron: "17 */2 * * *" # Every 2 hours, away from the peak load at minute 0
   workflow_dispatch:
 
 jobs:

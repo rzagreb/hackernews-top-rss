@@ -67,3 +67,19 @@ class TestRSS(unittest.TestCase):
 
         categories = [c.text for c in first_item.findall("category")]
         assert categories == ["category-a", "category-b"]
+
+    def test_author_and_comments_use_the_elements_that_feed_readers_read(self):
+        meta = FeedMetadata(title="T", link="https://example.com", description="D")
+        item = FeedItem(
+            title="Item",
+            link="https://example.com/1",
+            author="alice",
+            comments="https://example.com/1/discussion",
+        )
+
+        xml = generate_rss2(meta, [item])
+
+        assert "<dc:creator>alice</dc:creator>" in xml
+        assert 'xmlns:dc="http://purl.org/dc/elements/1.1/"' in xml
+        item_el = ET.fromstring(xml).find("channel/item")
+        assert item_el.findtext("comments") == "https://example.com/1/discussion"
